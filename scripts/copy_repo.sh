@@ -20,23 +20,41 @@ if [ -n "$GITHUB_TOKEN" ]; then
 fi
 
 if [ -d "Partisan-Telegram-Android" ]; then
-  if [ "$(git -C Partisan-Telegram-Android config --get remote.origin.url)" != "$REPO_URL" ]; then
+  if [ "$(git -C Partisan-Telegram-Android config --get remote.origin.url 2>/dev/null || true)" != "$REPO_URL" ] ||
+     [ "$(git -C Partisan-Telegram-Android rev-parse --is-shallow-repository 2>/dev/null || true)" != "true" ]; then
     rm -rf Partisan-Telegram-Android
   fi
 fi
 
 if [ -d "Partisan-Telegram-Android" ]; then
   cd Partisan-Telegram-Android
-  git fetch origin || exit 1
-  git checkout "$REPO_BRANCH" || exit 1
-  git pull || exit 1
+  OLD_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
+  git fetch --depth=1 --no-tags origin "$REPO_BRANCH" || exit 1
+  git checkout -f --detach FETCH_HEAD || exit 1
+  NEW_HEAD="$(git rev-parse HEAD)"
+  if [ "$OLD_HEAD" != "$NEW_HEAD" ]; then
+    git reflog expire --expire=all --all || true
+    git gc --prune=now || true
+  fi
   git submodule sync --recursive || exit 1
   git submodule update --init --recursive --depth=1 || exit 1
 else
-  git clone -b "$REPO_BRANCH" --recursive --shallow-submodules "$REPO_URL" Partisan-Telegram-Android || exit 1
+  git clone --depth=1 --single-branch --no-tags -b "$REPO_BRANCH" --recursive --shallow-submodules "$REPO_URL" Partisan-Telegram-Android || exit 1
   cd Partisan-Telegram-Android
+  git checkout --detach HEAD || exit 1
+  git branch -D "$REPO_BRANCH" || true
+  git update-ref -d "refs/remotes/origin/$REPO_BRANCH" || true
 fi
 
 cd ..
 
-cp -R Partisan-Telegram-Android "$1/Partisan-Telegram-Android"
+TARGET_DIR="$1/Partisan-Telegram-Android"
+mkdir -p "$TARGET_DIR"
+for entry in Partisan-Telegram-Android/* Partisan-Telegram-Android/.[!.]* Partisan-Telegram-Android/..?*; do
+  [ -e "$entry" ] || [ -L "$entry" ] || continue
+  case "$(basename "$entry")" in
+    .git) continue ;;
+  esac
+  cp -a "$entry" "$TARGET_DIR/"
+done
+find "$TARGET_DIR" -name .git -prune -exec rm -rf {} +

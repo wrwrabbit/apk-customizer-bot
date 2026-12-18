@@ -167,17 +167,28 @@ def log_exceptions(fun: Callable):
     return wrapper
 
 
+async def send_error_document(error_text: str):
+    await bot.send_document(
+        config.ERROR_LOGS_CHAT_ID,
+        types.BufferedInputFile(file=error_text.encode(), filename="Error log.txt")
+    )
+
+
 async def send_error(error_text: str):
+    full_text = "Error log:\n\n" + error_text
+    logging.error(error_text)
     try:
-        full_text = "Error log:\n\n" + error_text
-        logging.error(error_text)
+        if len(full_text) > 4096:
+            await send_error_document(error_text)
+            return
         escaped_text = formatting.Text(full_text)
         await bot.send_message(config.ERROR_LOGS_CHAT_ID, **escaped_text.as_kwargs())
     except TelegramBadRequest as e2:
         if "message is too long" in e2.message or "text is too long" in e2.message:  # Try to send logs as a document.
-            await bot.send_document(config.ERROR_LOGS_CHAT_ID,
-                                    types.BufferedInputFile(file=error_text.encode(), filename="Error log.txt")
-                                    )
+            try:
+                await send_error_document(error_text)
+            except Exception:
+                traceback.print_exc()
         else:
             traceback.print_exc()
     except Exception:

@@ -21,7 +21,8 @@ fi
 
 if [ -d "Partisan-Telegram-Android" ]; then
   if [ "$(git -C Partisan-Telegram-Android config --get remote.origin.url 2>/dev/null || true)" != "$REPO_URL" ] ||
-     [ "$(git -C Partisan-Telegram-Android rev-parse --is-shallow-repository 2>/dev/null || true)" != "true" ]; then
+     [ "$(git -C Partisan-Telegram-Android rev-parse --is-shallow-repository 2>/dev/null || true)" != "true" ] ||
+     [ "$(git -C Partisan-Telegram-Android config --get remote.origin.promisor 2>/dev/null || true)" != "true" ]; then
     rm -rf Partisan-Telegram-Android
   fi
 fi
@@ -29,7 +30,7 @@ fi
 if [ -d "Partisan-Telegram-Android" ]; then
   cd Partisan-Telegram-Android
   OLD_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
-  git fetch --depth=1 --no-tags origin "$REPO_BRANCH" || exit 1
+  git fetch --depth=1 --no-tags --filter=blob:none origin "$REPO_BRANCH" || exit 1
   git checkout -f --detach FETCH_HEAD || exit 1
   NEW_HEAD="$(git rev-parse HEAD)"
   if [ "$OLD_HEAD" != "$NEW_HEAD" ]; then
@@ -37,9 +38,9 @@ if [ -d "Partisan-Telegram-Android" ]; then
     git gc --prune=now || true
   fi
   git submodule sync --recursive || exit 1
-  git submodule update --init --recursive --depth=1 || exit 1
+  git submodule update --init --recursive --depth=1 --filter=blob:none || exit 1
 else
-  git clone --depth=1 --single-branch --no-tags -b "$REPO_BRANCH" --recursive --shallow-submodules "$REPO_URL" Partisan-Telegram-Android || exit 1
+  git clone --depth=1 --single-branch --no-tags --filter=blob:none --also-filter-submodules -b "$REPO_BRANCH" --recursive --shallow-submodules "$REPO_URL" Partisan-Telegram-Android || exit 1
   cd Partisan-Telegram-Android
   git checkout --detach HEAD || exit 1
   git branch -D "$REPO_BRANCH" || true

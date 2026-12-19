@@ -12,7 +12,7 @@ import config
 import utils
 from models import Order
 from worker.configure_build import BuildConfigurator, InvalidOrderError
-from worker.worker_controller_api import WorkerControllerApi
+from worker.worker_controller_api import RequestEntityTooLargeError, WorkerControllerApi
 
 
 application_builder_critical_lock = threading.Lock()
@@ -24,6 +24,7 @@ class BuildResult(Enum):
     SUCCESSFUL = "successful"
     FAILED = "failed"
     INVALID_ORDER = "invalid_order"
+    SOURCES_TOO_LARGE = "sources_too_large"
 
 
 class ApplicationBuilder:
@@ -58,6 +59,10 @@ class ApplicationBuilder:
                 result = BuildResult.FAILED
             self.remove_order_dir()
             return result
+        except RequestEntityTooLargeError as e:
+            self.handle_failed_build(e)
+            self.remove_order_dir()
+            return BuildResult.SOURCES_TOO_LARGE
         except Exception as e:
             self.handle_failed_build(e)
             self.remove_order_dir()

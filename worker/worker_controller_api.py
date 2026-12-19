@@ -13,6 +13,10 @@ from models import Order
 import utils
 
 
+class RequestEntityTooLargeError(Exception):
+    pass
+
+
 class WorkerControllerApi:
     def __init__(self, host: str):
         self.http_session = requests.Session()
@@ -109,7 +113,14 @@ class WorkerControllerApi:
             utils.make_order_building_dir_path(order.id),
             "sources.zip",
         )
+        file_size_mb = os.path.getsize(filepath) / (1024 * 1024)
         with open(filepath, "rb") as file:
             url = self.make_url(f"/sources-only-order-completed?order-id={order.id}")
             response = self.http_session.post(url, files={"file": file})
             self.log_response(f"Sources only order completed:", response)
+            if response.status_code == 413:
+                raise RequestEntityTooLargeError(
+                    f"413 Request Entity Too Large while uploading sources.zip "
+                    f"({file_size_mb:.1f} MB) for order #{order.id}. "
+                    f"Sources-only processing is paused on this worker until it is restarted."
+                )

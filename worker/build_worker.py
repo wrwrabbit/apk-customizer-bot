@@ -22,6 +22,7 @@ controller_api = WorkerControllerApi(config.WORKER_CONTROLLER_HOST)
 failure_tracker = ConsecutiveFailureTracker(config.MAX_CONSECUTIVE_BUILD_FAILURES)
 graceful_shutdown = False
 stopped_after_failures = False
+stopped_sources_only = False
 
 
 def signal_handler(sig, frame):
@@ -53,14 +54,21 @@ def process_current_order():
 
 def process_current_sources_only_order():
     global global_current_sources_only_order
+    global stopped_sources_only
     with global_current_order_lock:
         if global_current_sources_only_order is None:
             return
         current_order = global_current_sources_only_order
 
-    ApplicationBuilder(controller_api, current_order).build()
+    build_result = ApplicationBuilder(controller_api, current_order).build()
 
     with global_current_order_lock:
+        if build_result == BuildResult.SOURCES_TOO_LARGE:
+            stopped_sources_only = True
+            logging.error(
+                f"Sources-only processing is paused after 413 Request Entity Too Large "
+                f"for order #{current_order.id}. Restart the worker to resume sending sources."
+            )
         global_current_sources_only_order = None
 
 
@@ -120,7 +128,7 @@ def main():
                     global_current_order = controller_api.receive_order()
                     thread = threading.Thread(target=process_current_order)
                     thread.start()
-                if config.ALLOW_BUILD_SOURCES_ONLY and global_current_sources_only_order is None:
+                if config.ALLOW_BUILD_SOURCES_ONLY and not stopped_sources_only and global_current_sources_only_order is None:
                     global_current_sources_only_order = controller_api.receive_sources_only_order()
                     thread = threading.Thread(target=process_current_sources_only_order)
                     thread.start()

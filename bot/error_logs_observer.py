@@ -12,8 +12,11 @@ class ErrorLogsObserver:
         logging.info("Starting ErrorLogsObserver")
         error_logs = ErrorLogsCRUD(engine)
         while True:
-            error_log = error_logs.pop_log()
-            while error_log is not None:
-                await send_error(error_log.text)
+            try:
                 error_log = error_logs.pop_log()
+                while error_log is not None:
+                    await send_error(error_log.text)
+                    error_log = error_logs.pop_log()
+            except Exception:
+                logging.exception("During ErrorLogsObserver the following exception occurred")
             await asyncio.sleep(1)

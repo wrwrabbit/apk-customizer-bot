@@ -12,16 +12,19 @@ import config
 import utils
 from models import Order
 from worker.configure_build import BuildConfigurator, InvalidOrderError
-from worker.worker_controller_api import WorkerControllerApi
+from worker.worker_controller_api import RequestEntityTooLargeError, WorkerControllerApi
 
 
 application_builder_critical_lock = threading.Lock()
+MAX_STDOUT_CHARS = 20 * 1024
+MAX_STDERR_CHARS = 50 * 1024
 
 
 class BuildResult(Enum):
     SUCCESSFUL = "successful"
     FAILED = "failed"
     INVALID_ORDER = "invalid_order"
+    SOURCES_TOO_LARGE = "sources_too_large"
 
 
 class ApplicationBuilder:
@@ -56,6 +59,10 @@ class ApplicationBuilder:
                 result = BuildResult.FAILED
             self.remove_order_dir()
             return result
+        except RequestEntityTooLargeError as e:
+            self.handle_failed_build(e)
+            self.remove_order_dir()
+            return BuildResult.SOURCES_TOO_LARGE
         except Exception as e:
             self.handle_failed_build(e)
             self.remove_order_dir()
@@ -165,7 +172,9 @@ class ApplicationBuilder:
             if exception is None:
                 exception_text = None
             elif isinstance(exception, subprocess.CalledProcessError):
-                exception_text = f"{type(exception)}\n\nstderr: {exception.stderr}\n\nstdout: {exception.stdout}"
+                stdout = self._truncate_tail(exception.stdout, MAX_STDOUT_CHARS)
+                stderr = self._truncate_tail(exception.stderr, MAX_STDERR_CHARS)
+                exception_text = f"{type(exception)}\n\nstdout: {stdout}\n\nstderr: {stderr}"
             else:
                 exception_text = f"{type(exception)} {str(exception)}\n\n{traceback.format_exc()}"
             logging.error(f"exception_text {exception_text}")
@@ -174,6 +183,13 @@ class ApplicationBuilder:
             else:
                 self.controller_api.send_sources_only_order_failed(self.order, exception_text)
         logging.error(f"Build for order #{self.order.id} failed")
+
+    @staticmethod
+    def _truncate_tail(text: Optional[str], max_chars: int) -> Optional[str]:
+        if text is None or len(text) <= max_chars:
+            return text
+        omitted = len(text) - max_chars
+        return f"... (truncated {omitted} chars) ...\n{text[-max_chars:]}"
 
     def remove_order_dir(self):
         shutil.rmtree(self.make_order_dir_path(), ignore_errors=True)

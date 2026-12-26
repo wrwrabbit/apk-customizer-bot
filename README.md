@@ -136,7 +136,7 @@ Add `client_max_body_size` to `/etc/nginx/nginx.conf`:
 ```
 http {
         ...
-        client_max_body_size 1000M;
+        client_max_body_size 2000M;
 }
 ```
 
